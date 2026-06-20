@@ -1,0 +1,24 @@
+# Web / API
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+pydantic-settings>=2.2
+requests>=2.31
+
+# OCR (local, open-source)
+Pillow>=10.2
+PyMuPDF>=1.24          # PDF rendering + digital-text fast path
+
+# Vector store
+chromadb>=0.5
+
+# Embeddings (multilingual, local). Downloads BAAI/bge-m3 on first use.
+sentence-transformers>=2.7
+
+numpy>=1.26
+
+# NOTE: Tesseract itself is a SYSTEM package, not pip. Install separately:
+#   Ubuntu/Debian:  sudo apt-get install tesseract-ocr tesseract-ocr-ben tesseract-ocr-eng
+#   macOS (brew):   brew install tesseract tesseract-lang
+#   Windows:        install the UB-Mannheim Tesseract build + Bangla language data
+# The Docker image installs these for you.

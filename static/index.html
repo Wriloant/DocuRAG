@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Local OCR + RAG</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --fg:#e6e9ef; --mut:#9aa3b2; --acc:#4f8cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,Segoe UI,Roboto,'Noto Sans Bengali',sans-serif;
+         background:var(--bg); color:var(--fg); }
+  .wrap { max-width:860px; margin:0 auto; padding:28px 18px 60px; }
+  h1 { font-size:21px; margin:0 0 4px; }
+  .sub { color:var(--mut); margin-bottom:22px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+          padding:18px; margin-bottom:18px; }
+  .card h2 { font-size:14px; text-transform:uppercase; letter-spacing:.5px;
+             color:var(--mut); margin:0 0 14px; }
+  label { display:block; font-size:13px; color:var(--mut); margin:10px 0 4px; }
+  input, select, textarea, button { font:inherit; }
+  input, select, textarea { width:100%; padding:9px 11px; background:#0f131a;
+        border:1px solid var(--line); border-radius:8px; color:var(--fg); }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .row > div { flex:1; min-width:140px; }
+  button { background:var(--acc); color:#fff; border:0; border-radius:8px;
+           padding:10px 16px; cursor:pointer; margin-top:14px; font-weight:600; }
+  button:hover { filter:brightness(1.08); }
+  .out { white-space:pre-wrap; background:#0f131a; border:1px solid var(--line);
+         border-radius:8px; padding:12px; margin-top:12px; min-height:20px; }
+  .src { border-left:3px solid var(--acc); padding:6px 10px; margin:8px 0;
+         background:#0f131a; border-radius:0 8px 8px 0; font-size:13px; }
+  .tag { display:inline-block; font-size:11px; color:var(--mut);
+         border:1px solid var(--line); border-radius:20px; padding:1px 8px; margin-right:6px; }
+  .muted { color:var(--mut); font-size:13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Local OCR + Dynamic RAG</h1>
+  <div class="sub">Fully local Bangla / English document search — OCR · embeddings · hybrid filter + semantic retrieval</div>
+
+  <div class="card">
+    <h2>1 · Upload a document</h2>
+    <input type="file" id="file" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.txt"/>
+    <div class="row">
+      <div><label>Document type</label><input id="doc_type" placeholder="notice / invoice / report"/></div>
+      <div><label>Document date (YYYYMMDD)</label><input id="doc_date" placeholder="20240310"/></div>
+    </div>
+    <button onclick="ingest()">Upload &amp; process</button>
+    <div class="out" id="ingestOut"></div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Ask a question (with optional manual filters)</h2>
+    <label>Question (Bangla or English)</label>
+    <textarea id="query" rows="2" placeholder="ঢাকার তাপমাত্রা কত? / What is the invoice total?"></textarea>
+    <div class="row">
+      <div><label>Language</label>
+        <select id="f_lang"><option value="">any</option><option>bn</option><option>en</option><option>mixed</option></select></div>
+      <div><label>Type</label><input id="f_type" placeholder="any"/></div>
+      <div><label>Date from</label><input id="f_from" placeholder="YYYYMMDD"/></div>
+      <div><label>Date to</label><input id="f_to" placeholder="YYYYMMDD"/></div>
+    </div>
+    <button onclick="search()">Search</button>
+    <div class="out" id="answer"></div>
+    <div id="sources"></div>
+  </div>
+</div>
+
+<script>
+const j = (id) => document.getElementById(id);
+const val = (id) => j(id).value.trim() || null;
+
+async function ingest() {
+  const f = j('file').files[0];
+  if (!f) { j('ingestOut').textContent = 'Choose a file first.'; return; }
+  j('ingestOut').textContent = 'Processing (OCR + embed)…';
+  const fd = new FormData();
+  fd.append('file', f);
+  if (val('doc_type')) fd.append('doc_type', val('doc_type'));
+  if (val('doc_date')) fd.append('doc_date', val('doc_date'));
+  const r = await fetch('/api/ingest', { method:'POST', body: fd });
+  const d = await r.json();
+  j('ingestOut').textContent = r.ok
+    ? `✓ ${d.filename} — ${d.language}, ${d.pages} page(s), ${d.chunks} chunk(s), ${d.chars} chars (embedder: ${d.embedder})`
+    : 'Error: ' + (d.detail || JSON.stringify(d));
+}
+
+async function search() {
+  j('answer').textContent = 'Searching…';
+  j('sources').innerHTML = '';
+  const body = { query: j('query').value,
+    language: val('f_lang'), doc_type: val('f_type'),
+    date_from: val('f_from') ? +val('f_from') : null,
+    date_to: val('f_to') ? +val('f_to') : null };
+  const r = await fetch('/api/search', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { j('answer').textContent = 'Error: ' + (d.detail||''); return; }
+  j('answer').textContent = d.answer;
+  j('sources').innerHTML = '<div class="muted" style="margin-top:10px">Sources (backend: '
+    + d.llm_backend + ')</div>' +
+    d.sources.map(s => `<div class="src">
+      <span class="tag">${s.filename}</span><span class="tag">p${s.page}</span>
+      <span class="tag">${s.language}</span><span class="tag">sim ${s.similarity}</span>
+      <div>${s.snippet}…</div></div>`).join('');
+}
+</script>
+</body>
+</html>

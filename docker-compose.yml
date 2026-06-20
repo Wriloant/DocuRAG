@@ -1,0 +1,29 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./storage:/app/storage        # persist SQLite + Chroma across restarts
+    environment:
+      # Point the app at the Ollama container for local answer generation.
+      # Remove these two lines to run retrieval-only (extractive fallback).
+      - OLLAMA_URL=http://ollama:11434
+      - OLLAMA_MODEL=llama3.1
+      - EMBED_BACKEND=auto
+    depends_on:
+      - ollama
+
+  # Fully-local LLM for grounded answer generation. No external/commercial API.
+  # After `docker compose up`, pull a model once:
+  #   docker compose exec ollama ollama pull llama3.1
+  #   (for stronger Bangla, try:  ollama pull aya   or   ollama pull qwen2.5)
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+
+volumes:
+  ollama_models:

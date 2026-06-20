@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+.venv/
+venv/
+.DS_Store
+
+# Local data stores (regenerated at runtime)
+storage/
+*.db
+
+# keep sample_data/ and assets/ in the repo
